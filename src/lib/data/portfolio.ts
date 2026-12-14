@@ -81,8 +81,8 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
   {
     slug: 'work-scasi-church-verse',
     category: 'rubber-scasi',
-    title: '교회 말씀',
-    description: '교회 말씀 구절을 고무스카시로 정밀 컷팅한 금색 입체 문자.',
+    title: '2027년 교회 표어',
+    description: '2027년 교회 표어를 고무스카시로 정밀 컷팅한 금색 입체 문자.',
     material: '고무스카시',
     method: '정밀 컷팅',
     imageUrl: '/images/work/scasi-church-verse.jpg',
@@ -114,8 +114,8 @@ export const PORTFOLIO_ITEMS: PortfolioItem[] = [
   {
     slug: 'work-formex-distance-markers',
     category: 'formex',
-    title: '운동 코스 거리 표지',
-    description: '5m부터 60m까지 거리를 표시하는 원형 포맥스 표지 12개와 운동 시작 안내판.',
+    title: '부천성모병원 재활의학과 거리 표지',
+    description: '부천성모병원 재활의학과 보행 운동 코스에 들어가는 5m~60m 거리 표지 12개와 운동 시작 안내판.',
     material: '포맥스',
     method: 'CNC 커팅',
     imageUrl: '/images/work/formex-distance-markers.jpg',
