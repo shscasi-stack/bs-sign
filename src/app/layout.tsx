@@ -1,21 +1,18 @@
 import type { Metadata } from "next";
-import { Noto_Sans_KR, Geist_Mono } from "next/font/google";
 import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { FloatingCTA } from "@/components/layout/FloatingCTA";
 import { MotionRoot } from "@/components/motion/MotionRoot";
 import "./globals.css";
 
-const notoSansKr = Noto_Sans_KR({
-  variable: "--font-sans",
-  subsets: ["latin"],
-  weight: ["400", "500", "700", "800"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+/**
+ * Noto Sans KR is loaded by the visitor's browser from Google Fonts, not with next/font.
+ * next/font/google downloads the font while building, and on Vercel's build machines
+ * (outside Korea) that download broke the build in Dec 2026 ("next/font/google queries
+ * have exactly one entry"), so the font must not be a build-time dependency.
+ */
+const NOTO_SANS_KR_CSS =
+  "https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://www.bs-sign.com"),
@@ -37,8 +34,13 @@ export default function RootLayout({
   return (
     <html
       lang="ko"
-      className={`${notoSansKr.variable} ${geistMono.variable} h-full antialiased`}
+      className="h-full antialiased"
     >
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link rel="stylesheet" href={NOTO_SANS_KR_CSS} />
+      </head>
       <body className="min-h-full flex flex-col">
         <MotionRoot>
           <Header />
