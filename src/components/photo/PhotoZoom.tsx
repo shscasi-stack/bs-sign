@@ -4,6 +4,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useRef,
   useState,
   type CSSProperties,
@@ -31,10 +32,40 @@ const OpenGalleryContext = createContext<((gallery: Gallery) => void) | null>(nu
 export function PhotoZoomProvider({ children }: { children: ReactNode }) {
   const [gallery, setGallery] = useState<Gallery | null>(null);
   const [open, setOpen] = useState(false);
+  /**
+   * True while the history entry the open viewer added is the current one. Opening adds
+   * an entry, so the phone's Back button closes the photo instead of leaving the page.
+   */
+  const ownsHistoryEntry = useRef(false);
 
   const openGallery = useCallback((next: Gallery) => {
     setGallery(next);
     setOpen(true);
+    if (!ownsHistoryEntry.current) {
+      window.history.pushState({ photoZoom: true }, '');
+      ownsHistoryEntry.current = true;
+    }
+  }, []);
+
+  const changeOpen = useCallback((nextOpen: boolean) => {
+    setOpen(nextOpen);
+    // Closed with X, a tap or Esc: remove the viewer's entry, so Back works as before.
+    if (!nextOpen && ownsHistoryEntry.current) {
+      ownsHistoryEntry.current = false;
+      window.history.back();
+    }
+  }, []);
+
+  useEffect(() => {
+    const onPopState = () => {
+      // Back pressed while a photo is open: just close it.
+      if (ownsHistoryEntry.current) {
+        ownsHistoryEntry.current = false;
+        setOpen(false);
+      }
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
   const showIndex = useCallback((index: number) => {
@@ -44,7 +75,7 @@ export function PhotoZoomProvider({ children }: { children: ReactNode }) {
   return (
     <OpenGalleryContext.Provider value={openGallery}>
       {children}
-      <PhotoViewer gallery={gallery} open={open} onOpenChange={setOpen} onShowIndex={showIndex} />
+      <PhotoViewer gallery={gallery} open={open} onOpenChange={changeOpen} onShowIndex={showIndex} />
     </OpenGalleryContext.Provider>
   );
 }
