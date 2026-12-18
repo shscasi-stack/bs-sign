@@ -121,6 +121,218 @@ export function ZoomHint() {
 }
 
 const SWIPE_DISTANCE = 50;
+const MAX_SCALE = 5;
+/** A finger or mouse that moves less than this between press and release counts as a tap. */
+const TAP_SLOP = 6;
+
+interface View {
+  scale: number;
+  x: number;
+  y: number;
+}
+
+const UNZOOMED: View = { scale: 1, x: 0, y: 0 };
+
+/** Keeps the zoom between 1× and MAX_SCALE and stops the photo being dragged off screen. */
+function fitView(view: View, box: DOMRect): View {
+  const scale = Math.min(MAX_SCALE, view.scale);
+  if (scale <= 1) return UNZOOMED;
+  const maxX = ((scale - 1) * box.width) / 2;
+  const maxY = ((scale - 1) * box.height) / 2;
+  return {
+    scale,
+    x: Math.min(maxX, Math.max(-maxX, view.x)),
+    y: Math.min(maxY, Math.max(-maxY, view.y)),
+  };
+}
+
+/** Changes the zoom while the screen point (px, py) stays under the cursor or fingers. */
+function zoomAround(view: View, scale: number, px: number, py: number, box: DOMRect): View {
+  const fromCenterX = px - (box.left + box.width / 2);
+  const fromCenterY = py - (box.top + box.height / 2);
+  const ratio = scale / view.scale;
+  return {
+    scale,
+    x: fromCenterX - ratio * (fromCenterX - view.x),
+    y: fromCenterY - ratio * (fromCenterY - view.y),
+  };
+}
+
+interface Gesture {
+  view: View;
+  /** Midpoint of the fingers (or the one pointer) when this gesture part began. */
+  x: number;
+  y: number;
+  /** Distance between two fingers, 0 for one pointer. */
+  distance: number;
+}
+
+/**
+ * The enlarged photo. Mouse wheel or two fingers zoom in up to MAX_SCALE, dragging moves a
+ * zoomed photo. Unzoomed, a tap closes the viewer and a sideways swipe changes photo.
+ */
+function ZoomStage({
+  photo,
+  onTap,
+  onSwipe,
+}: {
+  photo: ZoomPhoto;
+  onTap: () => void;
+  onSwipe: (direction: 1 | -1) => void;
+}) {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<View>(UNZOOMED);
+  const [dragging, setDragging] = useState(false);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<Gesture | null>(null);
+  const firstPress = useRef({ x: 0, y: 0, pinched: false, moved: false, startScale: 1 });
+
+  // Wheel zoom needs a non-passive listener so the browser does not zoom the whole page.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    const onWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      const box = area.getBoundingClientRect();
+      // ctrlKey is set for trackpad pinches, which send much smaller steps than a wheel
+      const speed = event.ctrlKey ? 0.01 : 0.002;
+      setView((current) =>
+        fitView(
+          zoomAround(current, current.scale * Math.exp(-event.deltaY * speed), event.clientX, event.clientY, box),
+          box,
+        ),
+      );
+    };
+    area.addEventListener('wheel', onWheel, { passive: false });
+    return () => area.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const beginGesturePart = (current: View) => {
+    const [a, b] = [...pointers.current.values()];
+    gesture.current = {
+      view: current,
+      x: b ? (a.x + b.x) / 2 : a.x,
+      y: b ? (a.y + b.y) / 2 : a.y,
+      distance: b ? Math.hypot(a.x - b.x, a.y - b.y) : 0,
+    };
+  };
+
+  return (
+    <div
+      ref={areaRef}
+      className={cn(
+        'absolute inset-0 touch-none select-none',
+        view.scale > 1 && (dragging ? 'cursor-grabbing' : 'cursor-grab'),
+      )}
+      onPointerDown={(event) => {
+        if (event.button !== 0) return;
+        try {
+          // keep receiving the moves when a finger or the mouse leaves the photo
+          areaRef.current?.setPointerCapture(event.pointerId);
+        } catch {
+          // the pointer is already gone; the gesture still works without capture
+        }
+        pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        if (pointers.current.size === 1) {
+          firstPress.current = {
+            x: event.clientX,
+            y: event.clientY,
+            pinched: false,
+            moved: false,
+            startScale: view.scale,
+          };
+        } else {
+          firstPress.current.pinched = true;
+          firstPress.current.moved = true;
+        }
+        setDragging(true);
+        beginGesturePart(view);
+      }}
+      onPointerMove={(event) => {
+        if (!pointers.current.has(event.pointerId) || !gesture.current || !areaRef.current) return;
+        pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+        const box = areaRef.current.getBoundingClientRect();
+        const start = gesture.current;
+        const [a, b] = [...pointers.current.values()];
+
+        if (b && start.distance > 0) {
+          const midX = (a.x + b.x) / 2;
+          const midY = (a.y + b.y) / 2;
+          const scale = (start.view.scale * Math.hypot(a.x - b.x, a.y - b.y)) / start.distance;
+          const zoomed = zoomAround(start.view, scale, start.x, start.y, box);
+          setView(fitView({ scale, x: zoomed.x + midX - start.x, y: zoomed.y + midY - start.y }, box));
+          return;
+        }
+
+        const dx = event.clientX - start.x;
+        const dy = event.clientY - start.y;
+        if (Math.hypot(event.clientX - firstPress.current.x, event.clientY - firstPress.current.y) > TAP_SLOP) {
+          firstPress.current.moved = true;
+        }
+        if (start.view.scale > 1) {
+          setView(fitView({ ...start.view, x: start.view.x + dx, y: start.view.y + dy }, box));
+        }
+      }}
+      onPointerUp={(event) => {
+        if (!pointers.current.delete(event.pointerId)) return;
+        if (pointers.current.size > 0) {
+          // One finger of a pinch lifted: carry on moving with the other one.
+          beginGesturePart(view);
+          return;
+        }
+        gesture.current = null;
+        setDragging(false);
+        if (view.scale < 1.05) setView(UNZOOMED);
+
+        const press = firstPress.current;
+        const distance = event.clientX - press.x;
+        if (
+          event.pointerType === 'touch' &&
+          !press.pinched &&
+          press.startScale === 1 &&
+          Math.abs(distance) >= SWIPE_DISTANCE
+        ) {
+          onSwipe(distance < 0 ? 1 : -1);
+        }
+      }}
+      onPointerCancel={(event) => {
+        pointers.current.delete(event.pointerId);
+        if (pointers.current.size === 0) {
+          gesture.current = null;
+          setDragging(false);
+        }
+      }}
+      onClick={() => {
+        // Only a plain tap on an unzoomed photo closes; drags, pinches and zoomed taps do not.
+        if (!firstPress.current.moved && firstPress.current.startScale === 1 && view.scale === 1) onTap();
+      }}
+    >
+      <div
+        className="absolute inset-0 flex items-center justify-center px-3 py-16 sm:px-20"
+        style={{ transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
+      >
+        <div className="relative h-full max-h-[1000px] w-full max-w-6xl">
+          <Image
+            src={photo.src}
+            alt={photo.alt}
+            fill
+            quality={90}
+            // the photo can be zoomed in, so fetch it at its full size
+            sizes="1600px"
+            draggable={false}
+            className="object-contain"
+          />
+        </div>
+      </div>
+      {view.scale === 1 && (
+        <p className="pointer-events-none absolute inset-x-0 bottom-5 text-center text-sm text-white/60">
+          <span className="pointer-coarse:hidden">마우스 휠로 확대할 수 있어요</span>
+          <span className="hidden pointer-coarse:inline">두 손가락으로 벌리면 확대돼요</span>
+        </p>
+      )}
+    </div>
+  );
+}
 
 function PhotoViewer({
   gallery,
@@ -133,9 +345,6 @@ function PhotoViewer({
   onOpenChange: (open: boolean) => void;
   onShowIndex: (index: number) => void;
 }) {
-  const touchStartX = useRef<number | null>(null);
-  const swiped = useRef(false);
-
   const count = gallery?.photos.length ?? 0;
   const index = gallery?.index ?? 0;
   const photo = gallery?.photos[index];
@@ -149,49 +358,25 @@ function PhotoViewer({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-[100] bg-[#15131f]/95 transition-opacity duration-200 data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup
-          className="fixed inset-0 z-[100] flex flex-col items-center justify-center px-3 py-16 outline-none transition duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0 sm:px-20"
-          // Tapping anywhere except the buttons closes the viewer.
-          onClick={() => {
-            if (swiped.current) {
-              swiped.current = false;
-              return;
-            }
-            onOpenChange(false);
-          }}
+          className="fixed inset-0 z-[100] outline-none transition duration-200 data-ending-style:scale-95 data-ending-style:opacity-0 data-starting-style:scale-95 data-starting-style:opacity-0"
           onKeyDown={(event) => {
             if (event.key === 'ArrowRight') step(1);
             if (event.key === 'ArrowLeft') step(-1);
-          }}
-          onTouchStart={(event) => {
-            touchStartX.current = event.touches.length === 1 ? event.touches[0].clientX : null;
-          }}
-          onTouchEnd={(event) => {
-            const startX = touchStartX.current;
-            touchStartX.current = null;
-            if (startX === null || count < 2) return;
-            const distance = event.changedTouches[0].clientX - startX;
-            if (Math.abs(distance) < SWIPE_DISTANCE) return;
-            swiped.current = true;
-            step(distance < 0 ? 1 : -1);
           }}
         >
           {gallery && photo && (
             <>
               <Dialog.Title className="sr-only">{gallery.caption ?? photo.alt}</Dialog.Title>
-              <div className="relative h-full max-h-[1000px] w-full max-w-6xl">
-                <Image
-                  key={photo.src}
-                  src={photo.src}
-                  alt={photo.alt}
-                  fill
-                  quality={90}
-                  sizes="(min-width: 1200px) 1152px, 100vw"
-                  className="object-contain"
-                />
-              </div>
+              {/* keyed by photo, so changing photo starts unzoomed */}
+              <ZoomStage
+                key={photo.src}
+                photo={photo}
+                onTap={() => onOpenChange(false)}
+                onSwipe={(direction) => step(direction)}
+              />
               {(gallery.caption || count > 1) && (
                 // Top left, beside the close button, so it stays put whatever the photo's shape.
-                <p className="absolute top-3 right-20 left-4 flex h-12 items-center gap-2 text-base font-bold text-white">
+                <p className="pointer-events-none absolute top-3 right-20 left-4 flex h-12 items-center gap-2 text-base font-bold text-white">
                   <span className="truncate">{gallery.caption}</span>
                   {count > 1 && <span className="shrink-0 font-medium text-white/70">{`${index + 1} / ${count}`}</span>}
                 </p>
@@ -212,10 +397,7 @@ function PhotoViewer({
                 type="button"
                 aria-label="이전 사진"
                 className="absolute top-1/2 left-2 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-neutral-900 shadow-lg sm:left-5"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  step(-1);
-                }}
+                onClick={() => step(-1)}
               >
                 <ChevronLeftIcon className="size-6" />
               </button>
@@ -223,10 +405,7 @@ function PhotoViewer({
                 type="button"
                 aria-label="다음 사진"
                 className="absolute top-1/2 right-2 flex size-12 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-neutral-900 shadow-lg sm:right-5"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  step(1);
-                }}
+                onClick={() => step(1)}
               >
                 <ChevronRightIcon className="size-6" />
               </button>
