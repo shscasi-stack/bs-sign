@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { CountUp } from '@/components/motion/CountUp';
 import { FadeIn } from '@/components/motion/FadeIn';
 import { PopIn } from '@/components/motion/PopIn';
+import { ZoomButton, ZoomHint } from '@/components/photo/PhotoZoom';
 import { CATEGORY_PASTEL, PALETTE } from '@/lib/kTheme';
 import { ContactButtons } from './ContactButtons';
 
@@ -99,14 +100,20 @@ export function KHome() {
 
           <div className="relative mx-auto h-[360px] w-full max-w-md sm:h-[440px] lg:mx-0 lg:flex-1">
             <div className="absolute inset-x-4 top-4 bottom-10 -rotate-3 overflow-hidden rounded-[36px] border-[6px] border-white shadow-[0_24px_50px_rgba(0,0,0,0.18)]">
-              <Image
-                src="/images/work/neon-frog.jpg"
-                alt="개구리 캐릭터 LED네온"
-                fill
-                priority
-                sizes="(min-width: 1024px) 480px, 90vw"
-                className="object-cover"
-              />
+              <ZoomButton
+                photos={[{ src: '/images/work/neon-frog.jpg', alt: '개구리 캐릭터 LED네온' }]}
+                caption="개구리 캐릭터 네온"
+                className="relative h-full w-full"
+              >
+                <Image
+                  src="/images/work/neon-frog.jpg"
+                  alt="개구리 캐릭터 LED네온"
+                  fill
+                  priority
+                  sizes="(min-width: 1024px) 480px, 90vw"
+                  className="object-cover"
+                />
+              </ZoomButton>
             </div>
             {/* 숫자 스티커 — "우리 이 정도다". 사진 뒤에 하나씩 튀어나온다. */}
             <PopIn
@@ -177,8 +184,10 @@ export function KHome() {
                   className="m-0 flex flex-col gap-3 rounded-[32px] p-3.5 transition-transform duration-300 hover:-translate-y-1.5"
                   style={{ background: w.bg }}
                 >
-                  <div
-                    className="relative h-[250px] overflow-hidden rounded-[22px]"
+                  <ZoomButton
+                    photos={[{ src: w.src, alt: w.alt }]}
+                    caption={w.caption}
+                    className="relative h-[250px] w-full overflow-hidden rounded-[22px]"
                     style={w.containBg ? { background: w.containBg } : undefined}
                   >
                     <Image
@@ -190,7 +199,8 @@ export function KHome() {
                       className={`${w.containBg ? 'object-contain' : 'object-cover'} transition-transform duration-500 hover:scale-105`}
                       style={w.focus ? { objectPosition: w.focus } : undefined}
                     />
-                  </div>
+                    <ZoomHint />
+                  </ZoomButton>
                   <figcaption className="px-2 pb-1.5 text-xl font-extrabold">{w.caption}</figcaption>
                 </figure>
               </FadeIn>

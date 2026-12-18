@@ -15,6 +15,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { FadeIn } from '@/components/motion/FadeIn';
 import { PortfolioCard } from '@/components/portfolio/PortfolioCard';
+import { ZoomButton, ZoomHint } from '@/components/photo/PhotoZoom';
 import { getCategoryBySlug } from '@/lib/data/categories';
 import {
   PORTFOLIO_ITEMS,
@@ -91,9 +92,14 @@ export default async function PortfolioCasePage({ params }: CasePageProps) {
         <div className="mx-auto max-w-3xl">
           <FadeIn>
             {item.imageUrl ? (
-              <div className="relative aspect-[16/9] overflow-hidden rounded-xl border border-neutral-200">
+              <ZoomButton
+                photos={[{ src: item.imageUrl, alt: item.title }]}
+                caption={item.title}
+                className="relative aspect-[16/9] w-full overflow-hidden rounded-xl border border-neutral-200"
+              >
                 <Image src={item.imageUrl} alt={item.title} fill className="object-cover" />
-              </div>
+                <ZoomHint />
+              </ZoomButton>
             ) : (
               // TODO: 실제 완성 사진 교체 — /public/portfolio/{slug}.jpg (제작 과정 컷 포함 권장)
               <div

@@ -3,6 +3,7 @@ import { Header } from "@/components/layout/Header";
 import { Footer } from "@/components/layout/Footer";
 import { FloatingCTA } from "@/components/layout/FloatingCTA";
 import { MotionRoot } from "@/components/motion/MotionRoot";
+import { PhotoZoomProvider } from "@/components/photo/PhotoZoom";
 import "./globals.css";
 
 /**
@@ -43,10 +44,12 @@ export default function RootLayout({
       </head>
       <body className="min-h-full flex flex-col">
         <MotionRoot>
-          <Header />
-          {children}
-          <Footer />
-          <FloatingCTA />
+          <PhotoZoomProvider>
+            <Header />
+            {children}
+            <Footer />
+            <FloatingCTA />
+          </PhotoZoomProvider>
         </MotionRoot>
       </body>
     </html>
